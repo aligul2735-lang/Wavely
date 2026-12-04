@@ -10,27 +10,27 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@expo/vector-icons": "*",
-    "@react-native-async-storage/async-storage": "*",
+    "@expo/vector-icons": "^15.1.1",
+    "@react-native-async-storage/async-storage": "^2.2.0",
     "@supabase/supabase-js": "^2.49.0",
     "@tanstack/react-query": "^5.66.0",
     "@wavely/shared": "workspace:*",
     "expo": "*",
     "expo-constants": "*",
-    "expo-image": "*",
-    "expo-linear-gradient": "*",
+    "expo-image": "~58.0.19",
+    "expo-linear-gradient": "~58.0.4",
     "expo-linking": "*",
     "expo-localization": "*",
     "expo-router": "*",
     "expo-status-bar": "*",
-    "react": "*",
+    "react": "^19.3.0",
     "react-native": "*",
     "react-native-safe-area-context": "*",
-    "react-native-screens": "*",
+    "react-native-screens": "^4.30.1",
     "react-native-url-polyfill": "^2.0.0"
   },
   "devDependencies": {
     "@types/react": "*",
-    "typescript": "^5.8.0"
+    "typescript": "^6.0.3"
   }
 }

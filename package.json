@@ -15,8 +15,9 @@
     "db:test": "bash scripts/test-db.sh"
   },
   "devDependencies": {
+    "prettier": "^3.5.0",
+    "supabase": "^3.5.0",
     "turbo": "^2.5.0",
-    "typescript": "^5.8.0",
-    "prettier": "^3.5.0"
+    "typescript": "^5.8.0"
   }
 }
