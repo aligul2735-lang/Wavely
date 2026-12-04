@@ -1,30 +1,31 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import {
   createBookingInput,
   describePolicy,
   errorMessage,
+  formatDuration,
   formatPrice,
-  formatSlot,
   isLesson,
+  type Locale,
 } from '@wavely/shared';
-import { Body, Button, Chip, H1, QueryState, Row, Screen, Section, colors } from '@/components/ui';
+import { Button, Card, Chip, EmptyState, Icon, Pill, QueryState, Row, Screen, Skeleton, StickyFooter, T, colors } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
-import { useCancellationPolicy, useCreateBooking, useService, useSlots } from '@/lib/queries';
+import { useCancellationPolicy, useCreateBooking, useService, useSlots, type Slot } from '@/lib/queries';
+import { radius, space } from '@/theme';
 
 const REQUEST_TIMES = ['09:00', '11:00', '13:00', '15:00', '17:00'];
 
-/** Önümüzdeki 14 gün, YYYY-MM-DD (Türkiye saatine göre) */
-function nextDays(count: number): string[] {
-  const out: string[] = [];
-  const now = new Date(Date.now() + 3 * 3600_000); // UTC+3
-  for (let i = 1; i <= count; i++) {
-    const d = new Date(now.getTime() + i * 86400_000);
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
+const intl = (l: Locale) => (l === 'tr' ? 'tr-TR' : 'en-GB');
+
+/** Okulun saat dilimine göre YYYY-MM-DD */
+const dayKey = (d: Date, timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(d);
+
+/** Önümüzdeki 14 gün (Türkiye saatine göre) */
+function nextDays(count: number, timeZone: string): string[] {
+  return Array.from({ length: count }, (_, i) => dayKey(new Date(Date.now() + (i + 1) * 86400_000), timeZone));
 }
 
 export default function BookScreen() {
@@ -37,17 +38,32 @@ export default function BookScreen() {
   const policy = useCancellationPolicy(service.data?.school_id);
   const create = useCreateBooking();
 
-  const [slotId, setSlotId] = useState<string>();
   const [day, setDay] = useState<string>();
+  const [slotId, setSlotId] = useState<string>();
   const [time, setTime] = useState<string>();
   const [participants, setParticipants] = useState(1);
   const [items, setItems] = useState<string[]>([]);
   const [note, setNote] = useState('');
 
-  const visibleSlots = useMemo(
-    () => (slots.data ?? []).filter((s) => !instructorId || s.instructor_id === instructorId),
-    [slots.data, instructorId],
-  );
+  const tz = service.data?.school.timezone ?? 'Europe/Istanbul';
+
+  // Slotları güne göre grupla
+  const slotsByDay = useMemo(() => {
+    const map = new Map<string, Slot[]>();
+    for (const s of slots.data ?? []) {
+      if (instructorId && s.instructor_id !== instructorId) continue;
+      const k = dayKey(new Date(s.starts_at), tz);
+      map.set(k, [...(map.get(k) ?? []), s]);
+    }
+    return map;
+  }, [slots.data, instructorId, tz]);
+
+  const days = lesson ? [...slotsByDay.keys()] : nextDays(14, tz);
+
+  // İlk uygun günü otomatik seç
+  useEffect(() => {
+    if (!day && days.length) setDay(days[0]);
+  }, [day, days]);
 
   if (!service.data) {
     return (
@@ -56,13 +72,15 @@ export default function BookScreen() {
       </Screen>
     );
   }
+
   const svc = service.data;
-  const tz = svc.school.timezone;
-  const selectedSlot = visibleSlots.find((s) => s.id === slotId);
+  const selectedSlot = slots.data?.find((s) => s.id === slotId);
   const freeSeats = selectedSlot ? selectedSlot.capacity - selectedSlot.booked_count : svc.max_participants;
-  const maxPeople = Math.min(svc.max_participants, freeSeats);
+  const maxPeople = Math.max(1, Math.min(svc.max_participants, freeSeats));
   const total = Number(svc.price) * participants;
   const instructorName = svc.school.instructors.find((i) => i.id === instructorId)?.name;
+  const ready = lesson ? !!slotId : !!(day && time);
+  const timeLabel = (iso: string) => new Intl.DateTimeFormat(intl(locale), { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(new Date(iso));
 
   const submit = () => {
     if (!session) {
@@ -74,10 +92,10 @@ export default function BookScreen() {
       serviceType: svc.type,
       participants,
       slotId: lesson ? slotId : undefined,
-      // Türkiye UTC+3 sabit (yaz saati yok). Başka ülkelere açılırken okul saat dilimine göre hesaplanmalı.
+      // Türkiye UTC+3 sabit (yaz saati yok). Başka ülkelere açılırken okulun saat dilimine göre hesaplanmalı.
       startsAt: !lesson && day && time ? `${day}T${time}:00+03:00` : undefined,
       instructorId: instructorId || undefined,
-      note: note || undefined,
+      note: note.trim() || undefined,
       items: items.map((id) => ({ rentalItemId: id, quantity: 1 })),
     });
     if (!parsed.success) {
@@ -85,125 +103,212 @@ export default function BookScreen() {
       return;
     }
     create.mutate(parsed.data, {
-      onSuccess: (booking) => {
-        Alert.alert(m.status[booking.status]);
-        router.dismissAll();
-        router.replace('/bookings');
-      },
+      onSuccess: (booking) =>
+        router.replace({
+          pathname: '/book/success',
+          params: {
+            status: booking.status,
+            title: l(svc.title),
+            school: svc.school.name,
+            when: lesson && selectedSlot ? selectedSlot.starts_at : parsed.data.startsAt?.toISOString() ?? '',
+            tz,
+          },
+        }),
       onError: (err) => Alert.alert(errorMessage(err, locale)),
     });
   };
 
-  const ready = lesson ? !!slotId : !!(day && time);
-
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
-        <H1>{l(svc.title)}</H1>
-        <Body muted>
-          {svc.school.name}
-          {instructorName ? ` · ${instructorName}` : ''}
-        </Body>
+      <Stack.Screen options={{ title: svc.school.name }} />
+      <ScrollView contentContainerStyle={{ padding: space.xl, paddingBottom: 160 }} keyboardShouldPersistTaps="handled">
+        <T v="title">{l(svc.title)}</T>
+        <T color={colors.muted} style={{ marginTop: 2 }}>
+          {[svc.duration_min ? formatDuration(svc.duration_min, locale) : null, instructorName].filter(Boolean).join(' · ')}
+        </T>
 
-        {lesson ? (
-          <Section title={m.booking.pickSlot}>
-            {slots.isLoading || slots.error ? (
-              <QueryState isLoading={slots.isLoading} error={slots.error} onRetry={slots.refetch} />
-            ) : visibleSlots.length === 0 ? (
-              <Body muted>{m.common.empty}</Body>
-            ) : (
-              <Row wrap>
-                {visibleSlots.map((s) => (
-                  <Chip
-                    key={s.id}
-                    label={formatSlot(new Date(s.starts_at), locale, tz)}
-                    active={slotId === s.id}
-                    onPress={() => {
-                      setSlotId(s.id);
-                      setParticipants((p) => Math.min(p, s.capacity - s.booked_count));
-                    }}
-                  />
-                ))}
-              </Row>
-            )}
-          </Section>
+        <Card style={[st.info, { backgroundColor: svc.booking_mode === 'instant' ? colors.goodSoft : colors.seaSoft }]}>
+          <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
+            <Icon name={svc.booking_mode === 'instant' ? 'flash' : 'time-outline'} size={20} color={svc.booking_mode === 'instant' ? colors.good : colors.sea} />
+            <T v="caption" color={colors.inkSoft} style={{ flex: 1, fontSize: 14 }}>
+              {svc.booking_mode === 'instant' ? m.booking.instantInfo : m.booking.requestInfo}
+            </T>
+          </Row>
+        </Card>
+
+        {/* 1. Ne zaman */}
+        <StepTitle n={1} title={m.booking.stepWhen} />
+        {lesson && slots.isLoading ? (
+          <Skeleton height={140} />
+        ) : lesson && days.length === 0 ? (
+          <EmptyState icon="calendar-outline" title={m.booking.noSlots} />
         ) : (
-          <Section title={m.booking.pickDate}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {nextDays(14).map((d) => (
-                <Chip
+          <>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }} style={{ marginHorizontal: -space.xl }}>
+              <View style={{ width: space.xl - space.sm }} />
+              {days.map((d) => (
+                <DayPill
                   key={d}
-                  label={new Intl.DateTimeFormat(locale === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'short', weekday: 'short', timeZone: 'UTC' }).format(new Date(d))}
+                  iso={d}
+                  locale={locale}
                   active={day === d}
-                  onPress={() => setDay(d)}
+                  onPress={() => {
+                    setDay(d);
+                    setSlotId(undefined);
+                  }}
                 />
               ))}
+              <View style={{ width: space.xl - space.sm }} />
             </ScrollView>
-            <Row wrap>
-              {REQUEST_TIMES.map((t) => (
-                <Chip key={t} label={t} active={time === t} onPress={() => setTime(t)} />
-              ))}
-            </Row>
-            {svc.type === 'rental' && svc.school.rental_items.filter((r) => r.is_active).length > 0 && (
-              <Row wrap>
-                {svc.school.rental_items
-                  .filter((r) => r.is_active)
-                  .map((r) => (
-                    <Chip
-                      key={r.id}
-                      label={[r.category, r.size].filter(Boolean).join(' ')}
-                      active={items.includes(r.id)}
-                      onPress={() => setItems((cur) => (cur.includes(r.id) ? cur.filter((x) => x !== r.id) : [...cur, r.id]))}
-                    />
+
+            <View style={st.timeGrid}>
+              {lesson
+                ? (slotsByDay.get(day ?? '') ?? []).map((s) => {
+                    const left = s.capacity - s.booked_count;
+                    const active = slotId === s.id;
+                    return (
+                      <Pressable
+                        key={s.id}
+                        onPress={() => {
+                          setSlotId(s.id);
+                          setParticipants((p) => Math.min(p, left));
+                        }}
+                        style={[st.timeCell, active && st.timeCellActive]}
+                      >
+                        <T v="bodyStrong" color={active ? colors.surface : colors.ink}>{timeLabel(s.starts_at)}</T>
+                        {s.capacity > 1 && (
+                          <T v="caption" color={active ? 'rgba(255,255,255,0.85)' : left <= 2 ? colors.coral : colors.muted}>
+                            {fill(m.booking.seatsLeft, { count: left })}
+                          </T>
+                        )}
+                      </Pressable>
+                    );
+                  })
+                : REQUEST_TIMES.map((t) => (
+                    <Pressable key={t} onPress={() => setTime(t)} style={[st.timeCell, time === t && st.timeCellActive]}>
+                      <T v="bodyStrong" color={time === t ? colors.surface : colors.ink}>{t}</T>
+                    </Pressable>
                   ))}
-              </Row>
-            )}
-          </Section>
+            </View>
+          </>
         )}
 
+        {/* 2. Kaç kişi */}
         {svc.max_participants > 1 && (
-          <Section title={m.booking.participants}>
-            <Row gap={16}>
-              <Button variant="secondary" label="−" onPress={() => setParticipants((p) => Math.max(1, p - 1))} disabled={participants <= 1} />
-              <Body>{participants}</Body>
-              <Button variant="secondary" label="+" onPress={() => setParticipants((p) => Math.min(maxPeople, p + 1))} disabled={participants >= maxPeople} />
-              <Body muted>{fill(m.school.upTo, { count: maxPeople })}</Body>
-            </Row>
-          </Section>
+          <>
+            <StepTitle n={2} title={m.booking.stepPeople} />
+            <Card>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <View>
+                  <T v="bodyStrong">{m.booking.participants}</T>
+                  <T v="caption" color={colors.muted}>{fill(m.school.upTo, { count: maxPeople })}</T>
+                </View>
+                <Row gap={space.lg}>
+                  <Stepper icon="remove" disabled={participants <= 1} onPress={() => setParticipants((p) => Math.max(1, p - 1))} />
+                  <T v="title" style={{ minWidth: 24, textAlign: 'center' }}>{participants}</T>
+                  <Stepper icon="add" disabled={participants >= maxPeople} onPress={() => setParticipants((p) => Math.min(maxPeople, p + 1))} />
+                </Row>
+              </Row>
+            </Card>
+          </>
         )}
 
-        <Section title={m.booking.note}>
-          <TextInput value={note} onChangeText={setNote} multiline maxLength={500} style={st.input} placeholder="…" />
-        </Section>
+        {/* Ekipman (kiralama) */}
+        {svc.type === 'rental' && svc.school.rental_items.some((r) => r.is_active) && (
+          <>
+            <StepTitle n={svc.max_participants > 1 ? 3 : 2} title={m.booking.stepEquipment} />
+            <Row wrap gap={space.sm}>
+              {svc.school.rental_items
+                .filter((r) => r.is_active)
+                .map((r) => (
+                  <Chip
+                    key={r.id}
+                    label={[r.category, r.size].filter(Boolean).join(' ')}
+                    icon={items.includes(r.id) ? 'checkmark' : undefined}
+                    active={items.includes(r.id)}
+                    onPress={() => setItems((cur) => (cur.includes(r.id) ? cur.filter((x) => x !== r.id) : [...cur, r.id]))}
+                  />
+                ))}
+            </Row>
+          </>
+        )}
 
-        <Section title={m.booking.total}>
-          <Body>{formatPrice(total, svc.currency, locale)}</Body>
-          <Body muted>{m.booking.payAtSchool}</Body>
-          {policy.data && <Body muted>{describePolicy(policy.data, locale)}</Body>}
-        </Section>
+        <T v="heading" style={{ marginTop: space.xxl, marginBottom: space.md }}>{m.booking.stepNote}</T>
+        <TextInput value={note} onChangeText={setNote} multiline maxLength={500} style={st.input} placeholderTextColor={colors.muted} />
 
-        <View style={{ marginTop: 24 }}>
-          <Button
-            label={svc.booking_mode === 'instant' ? m.booking.confirmCta : m.booking.requestCta}
-            onPress={submit}
-            disabled={!ready}
-            loading={create.isPending}
-          />
-        </View>
+        {policy.data && (
+          <Row gap={space.sm} style={{ marginTop: space.xl, alignItems: 'flex-start' }}>
+            <Icon name="shield-checkmark-outline" size={18} color={colors.muted} />
+            <T v="caption" color={colors.muted} style={{ flex: 1 }}>{describePolicy(policy.data, locale)}</T>
+          </Row>
+        )}
       </ScrollView>
+
+      <StickyFooter>
+        <View style={{ flex: 1 }}>
+          <T v="heading">{formatPrice(total, svc.currency, locale)}</T>
+          <T v="caption" color={colors.muted}>{m.booking.payAtSchool}</T>
+        </View>
+        <Button
+          label={svc.booking_mode === 'instant' ? m.booking.confirmCta : m.booking.requestCta}
+          onPress={submit}
+          disabled={!ready}
+          loading={create.isPending}
+        />
+      </StickyFooter>
     </Screen>
   );
 }
 
+function StepTitle({ n, title }: { n: number; title: string }) {
+  return (
+    <Row gap={space.sm} style={{ marginTop: space.xxl, marginBottom: space.md }}>
+      <View style={st.stepNo}>
+        <T v="micro" color={colors.surface}>{n}</T>
+      </View>
+      <T v="heading">{title}</T>
+    </Row>
+  );
+}
+
+function DayPill({ iso, locale, active, onPress }: { iso: string; locale: Locale; active: boolean; onPress: () => void }) {
+  const d = new Date(`${iso}T12:00:00Z`);
+  const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(intl(locale), { ...o, timeZone: 'UTC' }).format(d);
+  const fg = active ? colors.surface : colors.ink;
+  return (
+    <Pressable onPress={onPress} style={[st.day, active && st.dayActive]} accessibilityRole="button" accessibilityState={{ selected: active }}>
+      <T v="micro" color={active ? 'rgba(255,255,255,0.8)' : colors.muted}>{fmt({ weekday: 'short' }).toLocaleUpperCase('tr')}</T>
+      <T v="title" color={fg}>{fmt({ day: 'numeric' })}</T>
+      <T v="caption" color={active ? 'rgba(255,255,255,0.8)' : colors.muted}>{fmt({ month: 'short' })}</T>
+    </Pressable>
+  );
+}
+
+function Stepper({ icon, onPress, disabled }: { icon: 'add' | 'remove'; onPress: () => void; disabled: boolean }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} style={[st.stepper, disabled && { opacity: 0.35 }]} hitSlop={6}>
+      <Icon name={icon} size={20} color={colors.sea} />
+    </Pressable>
+  );
+}
+
 const st = StyleSheet.create({
+  info: { marginTop: space.lg, shadowOpacity: 0, elevation: 0 },
+  stepNo: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  day: {
+    width: 64, paddingVertical: space.md, borderRadius: radius.md, alignItems: 'center', gap: 2,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line,
+  },
+  dayActive: { backgroundColor: colors.ink, borderColor: colors.ink },
+  timeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.lg },
+  timeCell: {
+    minWidth: 96, paddingVertical: space.md, paddingHorizontal: space.md, borderRadius: radius.md, alignItems: 'center',
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line,
+  },
+  timeCellActive: { backgroundColor: colors.sea, borderColor: colors.sea },
+  stepper: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   input: {
-    minHeight: 80,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    backgroundColor: colors.white,
-    padding: 12,
-    fontSize: 15,
-    textAlignVertical: 'top',
+    minHeight: 88, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, backgroundColor: colors.surface,
+    padding: space.md, fontSize: 15, color: colors.ink, textAlignVertical: 'top',
   },
 });

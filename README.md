@@ -36,7 +36,14 @@ pnpm dev:web           # http://localhost:3000
 ```
 
 Telefonda gerçek cihazdan denerken `EXPO_PUBLIC_SUPABASE_URL` içinde `127.0.0.1` yerine bilgisayarın yerel ağ IP'sini yaz.
-Giriş, e-posta ile gelen 6 haneli kodla yapılır; yerelde e-postalar Supabase'in Inbucket arayüzüne düşer (`supabase status` adresini gösterir).
+
+Giriş, e-posta ile gelen 6 haneli kodla yapılır. **Yerelde e-postalar gerçek posta kutusuna gitmez**: bilgisayarda
+`http://127.0.0.1:54324` adresindeki Mailpit'e düşer. Kod şablonu `supabase/templates/otp.html`; `config.toml`
+değiştiğinde `pnpm exec supabase stop` ve `pnpm db:start` gerekir. Yayında gerçek e-posta için Supabase'e bir SMTP
+sağlayıcısı (ör. Resend) bağlanmalı.
+
+Spot ve okul fotoğrafları şimdilik Unsplash'ten yer tutuculardır (spotun kendisini göstermez); gerçek fotoğraflarla
+`spots.cover_url` / `schools.cover_url` güncellenmeli.
 
 ## Testler
 

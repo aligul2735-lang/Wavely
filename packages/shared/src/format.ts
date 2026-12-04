@@ -28,3 +28,31 @@ export function formatSlot(date: Date, locale: Locale, timeZone = 'Europe/Istanb
     timeZone,
   }).format(date);
 }
+
+const MONTHS: Record<Locale, string[]> = {
+  tr: ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'],
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+};
+
+/**
+ * Sezon aylarını aralık olarak yazar: [5,6,7,8,9,10] -> "May–Eki", [1,2,3,9,10,11,12] -> "Eyl–Mar".
+ * Yıl sonundan başa sarkan sezonları da tek aralık sayar.
+ */
+export function formatMonths(months: number[], locale: Locale): string {
+  const set = new Set(months.filter((m) => m >= 1 && m <= 12));
+  if (set.size === 0) return '';
+  if (set.size === 12) return locale === 'tr' ? 'Tüm yıl' : 'All year';
+  const name = (m: number) => MONTHS[locale][m - 1]!;
+  // Sezon dışı bir aydan sonra başlayan ilk ayı bul, oradan dairesel ilerle
+  const start = [...set].sort((a, b) => a - b).find((m) => !set.has(m === 1 ? 12 : m - 1))!;
+  const ranges: string[] = [];
+  for (let i = 0, m = start; i < 12; i++, m = (m % 12) + 1) {
+    if (!set.has(m)) continue;
+    const prev = m === 1 ? 12 : m - 1;
+    if (set.has(prev) && m !== start) continue;
+    let end = m;
+    while (set.has((end % 12) + 1) && (end % 12) + 1 !== m) end = (end % 12) + 1;
+    ranges.push(end === m ? name(m) : `${name(m)}–${name(end)}`);
+  }
+  return ranges.join(', ');
+}

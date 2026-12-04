@@ -21,6 +21,24 @@ site_url = "http://localhost:3000"
 additional_redirect_urls = ["wavely://"]
 enable_signup = true
 
+# E-posta ile 6 haneli kodla giriş. Yerelde e-postalar gerçek kutuya gitmez:
+# Mailpit arayüzüne düşer -> http://127.0.0.1:54324
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+otp_length = 6
+otp_expiry = 3600
+max_frequency = "60s"
+
+# Varsayılan şablonlarda kod yok, yalnızca link var; uygulama kodla çalıştığı için şablonları değiştiriyoruz.
+[auth.email.template.magic_link]
+subject = "Wavely giriş kodun"
+content_path = "./supabase/templates/otp.html"
+
+[auth.email.template.confirmation]
+subject = "Wavely giriş kodun"
+content_path = "./supabase/templates/otp.html"
+
 [auth.external.google]
 enabled = false
 client_id = "env(GOOGLE_CLIENT_ID)"

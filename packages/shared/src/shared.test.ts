@@ -89,3 +89,13 @@ test('çok dilli alan ve metin yardımcıları', () => {
   assert.equal(errorMessage(new Error('weird'), 'en'), 'Something went wrong. Please try again.');
   assert.equal(formatDuration(90, 'tr'), '1 saat 30 dk');
 });
+
+test('sezon ayları aralık olarak yazılır', async () => {
+  const { formatMonths } = await import('./format');
+  assert.equal(formatMonths([5, 6, 7, 8, 9, 10], 'tr'), 'May–Eki');
+  assert.equal(formatMonths([1, 2, 3, 9, 10, 11, 12], 'tr'), 'Eyl–Mar');
+  assert.equal(formatMonths([6, 7, 8, 9], 'en'), 'Jun–Sep');
+  assert.equal(formatMonths([1, 2, 3, 10, 11, 12], 'tr'), 'Eki–Mar');
+  assert.equal(formatMonths([1, 3, 5], 'tr'), 'Oca, Mar, May');
+  assert.equal(formatMonths([], 'tr'), '');
+});

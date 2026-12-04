@@ -202,3 +202,48 @@ join schools sc on sc.id = sv.school_id and sc.status = 'verified'
 cross join generate_series(current_date + 1, current_date + 7, interval '1 day') d
 cross join (values (time '10:00'), (time '15:00')) as times(t)
 where sv.type in ('group_lesson', 'private_lesson');
+
+-- ---------------------------------------------------------------------------
+-- Kapak fotoğrafları (Unsplash, ücretsiz lisans). Spotun kendisini göstermezler;
+-- yer tutucudur, gerçek spot/okul fotoğraflarıyla değiştirilmeli.
+-- ---------------------------------------------------------------------------
+update spots s set cover_url = 'https://images.unsplash.com/' || v.photo || '?auto=format&fit=crop&w=1200&q=70',
+                   cover_credit = 'Unsplash'
+from (values
+  ('alacati',        'photo-1662280577406-34bcbc1243e6'),
+  ('cesme-pirlanta', 'photo-1758052005560-b0cd06ea63c9'),
+  ('gokova-akyaka',  'photo-1666175497584-dab60dcf1419'),
+  ('bodrum-bitez',   'photo-1730134427101-ec7982a3d773'),
+  ('gokceada',       'photo-1666175497562-ccb66e6c373b'),
+  ('bozcaada',       'photo-1562051544-c8a253660284'),
+  ('fethiye-calis',  'photo-1713220696229-f9807b406621'),
+  ('istanbul-tuzla', 'photo-1666175497565-1c366074f2b2'),
+  ('kilyos',         'photo-1551524358-f34c0214781d'),
+  ('sile',           'photo-1502933691298-84fc14542831'),
+  ('riva',           'photo-1526485856375-9110812fbf35')
+) as v(slug, photo)
+where s.slug = v.slug;
+
+update schools sc set cover_url = 'https://images.unsplash.com/' || v.photo || '?auto=format&fit=crop&w=1200&q=70',
+                      cover_credit = 'Unsplash'
+from (values
+  ('meltem-windsurf', 'photo-1666175497932-8c88bbad53b1'),
+  ('poyraz-wing',     'photo-1712167959870-0bf3d9cae41a'),
+  ('akyaka-kite',     'photo-1643004868439-64c7c8696187'),
+  ('kuzey-dalga',     'photo-1520443240718-fce21901db79'),
+  ('sile-sorf-evi',   'photo-1603904096113-5de1b4529bda')
+) as v(slug, photo)
+where sc.slug = v.slug;
+
+insert into school_media (school_id, url, sort_order)
+select sc.id, 'https://images.unsplash.com/' || v.photo || '?auto=format&fit=crop&w=1200&q=70', v.ord
+from (values
+  ('meltem-windsurf', 'photo-1666175497932-8c88bbad53b1', 1),
+  ('meltem-windsurf', 'photo-1662280577406-34bcbc1243e6', 2),
+  ('meltem-windsurf', 'photo-1730134427101-ec7982a3d773', 3),
+  ('poyraz-wing',     'photo-1712167959870-0bf3d9cae41a', 1),
+  ('poyraz-wing',     'photo-1666175497565-1c366074f2b2', 2),
+  ('akyaka-kite',     'photo-1643004868439-64c7c8696187', 1),
+  ('akyaka-kite',     'photo-1666175497584-dab60dcf1419', 2)
+) as v(slug, photo, ord)
+join schools sc on sc.slug = v.slug;

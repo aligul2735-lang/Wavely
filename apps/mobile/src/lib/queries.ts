@@ -15,16 +15,18 @@ import { supabase } from './supabase';
 
 export interface Region { id: string; slug: string; name: LocalizedText; sort_order: number }
 export interface SpotListItem {
-  id: string; slug: string; name: LocalizedText; sports: Sport[]; level: string;
+  id: string; slug: string; name: LocalizedText; sports: Sport[]; level: string; cover_url: string | null;
   region: Region; schools: { count: number }[];
 }
 export interface Spot {
   id: string; slug: string; name: LocalizedText; description: LocalizedText; sports: Sport[];
   wind_directions: string[]; season_months: number[]; level: string;
+  cover_url: string | null; cover_credit: string | null; region: { name: LocalizedText };
 }
 export interface SchoolListItem {
   id: string; slug: string; name: string; status: string; rating_avg: number; rating_count: number;
   cover_url: string | null; school_sports: { sport: Sport }[];
+  services: { price: number; currency: Currency; booking_mode: 'instant' | 'request' }[];
 }
 export interface Service {
   id: string; sport: Sport; type: ServiceType; title: LocalizedText; description: LocalizedText;
@@ -40,11 +42,12 @@ export interface School {
   id: string; slug: string; name: string; status: string; description: LocalizedText;
   website: string | null; instagram: string | null; phone: string | null; address: string | null;
   rating_avg: number; rating_count: number; timezone: string;
+  cover_url: string | null; cover_credit: string | null;
   spot: { slug: string; name: LocalizedText };
   school_brands: { brand: { name: string } }[];
   school_media: { id: string; url: string; sort_order: number }[];
   services: Service[];
-  instructors: Instructor[];
+  instructors: (Instructor & { instructor_certifications: { verified: boolean }[] })[];
   rental_items: { id: string; category: string; size: string | null; quantity: number; brand: { name: string } | null }[];
   reviews: { id: string; rating: number; comment: string | null; created_at: string }[];
 }
@@ -76,7 +79,7 @@ export function useSpots(sport?: Sport) {
     queryFn: async () => {
       let q = supabase
         .from('spots')
-        .select('id, slug, name, sports, level, region:regions!inner(id, slug, name, sort_order), schools(count)')
+        .select('id, slug, name, sports, level, cover_url, region:regions!inner(id, slug, name, sort_order), schools(count)')
         .eq('is_active', true);
       if (sport) q = q.contains('sports', [sport]);
       const { data, error } = await q;
@@ -92,18 +95,18 @@ export function useSpot(slug: string) {
     queryFn: async () => {
       const { data: spot, error } = await supabase
         .from('spots')
-        .select('id, slug, name, description, sports, wind_directions, season_months, level')
+        .select('id, slug, name, description, sports, wind_directions, season_months, level, cover_url, cover_credit, region:regions(name)')
         .eq('slug', slug)
         .single();
       if (error) throw error;
       const { data: schools, error: e2 } = await supabase
         .from('schools')
-        .select('id, slug, name, status, rating_avg, rating_count, cover_url, school_sports(sport)')
+        .select('id, slug, name, status, rating_avg, rating_count, cover_url, school_sports(sport), services(price, currency, booking_mode)')
         .eq('spot_id', spot.id)
         .order('status', { ascending: false }) // verified önce
         .order('rating_avg', { ascending: false });
       if (e2) throw e2;
-      return { spot: spot as Spot, schools: schools as unknown as SchoolListItem[] };
+      return { spot: spot as unknown as Spot, schools: schools as unknown as SchoolListItem[] };
     },
   });
 }
@@ -117,11 +120,12 @@ export function useSchool(slug: string) {
         .from('schools')
         .select(`
           id, slug, name, status, description, website, instagram, phone, address, rating_avg, rating_count, timezone,
+          cover_url, cover_credit,
           spot:spots(slug, name),
           school_brands(brand:brands(name)),
           school_media(id, url, sort_order),
           services(id, sport, type, title, description, duration_min, price, currency, max_participants, booking_mode, school_id),
-          instructors(id, name, bio, photo_url, years_experience, languages, sports, accepts_private, school_id),
+          instructors(id, name, bio, photo_url, years_experience, languages, sports, accepts_private, school_id, instructor_certifications(verified)),
           rental_items(id, category, size, quantity, brand:brands(name)),
           reviews(id, rating, comment, created_at)
         `)

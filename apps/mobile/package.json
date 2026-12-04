@@ -10,12 +10,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@expo/vector-icons": "*",
     "@react-native-async-storage/async-storage": "*",
     "@supabase/supabase-js": "^2.49.0",
     "@tanstack/react-query": "^5.66.0",
     "@wavely/shared": "workspace:*",
     "expo": "*",
     "expo-constants": "*",
+    "expo-image": "*",
+    "expo-linear-gradient": "*",
     "expo-linking": "*",
     "expo-localization": "*",
     "expo-router": "*",
