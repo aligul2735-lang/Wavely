@@ -1,0 +1,21 @@
+:root {
+  --sea: #0b6e99;
+  --sand: #f6f1e7;
+  --ink: #14212b;
+  --muted: #5b6b76;
+  --line: #e3e8ec;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--sand); color: var(--ink); line-height: 1.55; }
+a { color: var(--sea); text-decoration: none; }
+main { max-width: 960px; margin: 0 auto; padding: 24px 20px 64px; }
+.site-header { display: flex; justify-content: space-between; align-items: center; max-width: 960px; margin: 0 auto; padding: 16px 20px; }
+.logo { font-weight: 800; font-size: 22px; color: var(--ink); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: block; color: inherit; }
+.card:hover { border-color: var(--sea); }
+.muted { color: var(--muted); }
+.badge { display: inline-block; border: 1px solid var(--muted); border-radius: 6px; padding: 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.badge.good { border-color: #1e8e5a; color: #1e8e5a; }
+h1 { font-size: 32px; margin: 8px 0; }
+h2 { font-size: 20px; margin: 32px 0 12px; }
